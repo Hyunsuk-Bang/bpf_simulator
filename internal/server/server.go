@@ -5,19 +5,37 @@ import (
 	"net/http"
 	"os"
 	"strconv"
+	"text/template"
 	"time"
 
 	_ "github.com/joho/godotenv/autoload"
+	"go.uber.org/zap"
 )
 
 type Server struct {
-	port int
+	port          int
+	logger        *zap.SugaredLogger
+	templateCache map[string]*template.Template
 }
 
 func NewServer() *http.Server {
+	logger, err := zap.NewProduction()
+	if err != nil {
+		panic("error instantiating logger")
+	}
+	defer logger.Sync()
+	sugar := logger.Sugar()
+
+	tCache, err := newTemplateCache()
+	if err != nil {
+		sugar.Fatal("cannot parse templates", err)
+	}
+
 	port, _ := strconv.Atoi(os.Getenv("PORT"))
 	NewServer := &Server{
-		port: port,
+		port:          port,
+		logger:        sugar,
+		templateCache: tCache,
 	}
 
 	// Declare Server config
