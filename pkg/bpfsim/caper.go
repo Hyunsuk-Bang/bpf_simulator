@@ -30,7 +30,7 @@ type bpfSimOut struct {
 	Base64Img string
 }
 
-const caperBinDir = "caper/caper.byte"
+const caperBinDir = "/usr/bin/caper"
 
 func RunBpfSim(pcapFile string, pktIdx int, pktNum int, cArgs *CaperArgs) (string, []*bpfSimOut, error) {
 	// get caper args from form
