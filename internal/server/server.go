@@ -1,6 +1,7 @@
 package server
 
 import (
+	"bpf-simulator/pkg/bpfsim"
 	"fmt"
 	"net/http"
 	"os"
@@ -9,6 +10,7 @@ import (
 	"time"
 
 	_ "github.com/joho/godotenv/autoload"
+	cmap "github.com/orcaman/concurrent-map/v2"
 	"go.uber.org/zap"
 )
 
@@ -16,6 +18,7 @@ type Server struct {
 	port          int
 	logger        *zap.SugaredLogger
 	templateCache map[string]*template.Template
+	cache         cmap.ConcurrentMap[string, *bpfsim.CaperOut]
 }
 
 func NewServer() *http.Server {
@@ -31,11 +34,14 @@ func NewServer() *http.Server {
 		sugar.Fatal("cannot parse templates", err)
 	}
 
+	caperCache := cmap.New[*bpfsim.CaperOut]()
+
 	port, _ := strconv.Atoi(os.Getenv("PORT"))
 	NewServer := &Server{
 		port:          port,
 		logger:        sugar,
 		templateCache: tCache,
+		cache:         caperCache,
 	}
 
 	// Declare Server config

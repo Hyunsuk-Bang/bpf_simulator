@@ -13,6 +13,7 @@ require (
 require (
 	github.com/alexedwards/scs/v2 v2.8.0 // indirect
 	github.com/justinas/alice v1.2.0 // indirect
+	github.com/orcaman/concurrent-map/v2 v2.0.1
 	go.uber.org/multierr v1.11.0 // indirect
 	golang.org/x/sys v0.0.0-20190412213103-97732733099d // indirect
 )

@@ -137,7 +137,20 @@ func (s *Server) process(w http.ResponseWriter, r *http.Request) {
 	}
 	s.logger.Info("get caper arguments ", cArgs)
 
-	SymbolicBPF, Results, err := bpfsim.RunBpfSim(fmt.Sprintf("./pcap_files/%s", form.FileName), form.PktIdx, form.PktNum, &cArgs)
+	var caperOut *bpfsim.CaperOut
+	if cout, ok := s.cache.Get(form.PcapExpression); ok {
+		s.logger.Info("cache hit!")
+		caperOut = cout
+	} else {
+		s.logger.Info("cache miss!")
+		caperOut, err = bpfsim.GetCaperOut(&cArgs)
+		if err != nil {
+			s.logger.Error("cannot get output from caper")
+		}
+	}
+
+	fileName := fmt.Sprintf("./pcap_files/%s", form.FileName)
+	SymbolicBPF, Results, err := bpfsim.RunBpfSim(fileName, form.PktIdx, form.PktNum, caperOut)
 	if err != nil {
 		s.logger.Error(err)
 		s.serverError(w, r, err)
@@ -182,7 +195,20 @@ func (s *Server) example(w http.ResponseWriter, r *http.Request) {
 	}
 	s.logger.Info("get caper arguments ", cArgs)
 
-	SymbolicBPF, Results, err := bpfsim.RunBpfSim("./pcap_files/chrome-cloudflare-quic.pcapng", form.PktIdx, form.PktNum, &cArgs)
+	var caperOut *bpfsim.CaperOut
+	if cout, ok := s.cache.Get(form.PcapExpression); ok {
+		s.logger.Info("cache hit!")
+		caperOut = cout
+	} else {
+		s.logger.Info("cache miss!")
+		caperOut, err = bpfsim.GetCaperOut(&cArgs)
+		if err != nil {
+			s.logger.Error("cannot get output from caper", err)
+			s.serverError(w, r, err)
+		}
+		s.cache.Set(form.PcapExpression, caperOut)
+	}
+	SymbolicBPF, Results, err := bpfsim.RunBpfSim("./pcap_files/chrome-cloudflare-quic.pcapng", form.PktIdx, form.PktNum, caperOut)
 	if err != nil {
 		s.logger.Error(err)
 		s.serverError(w, r, err)
