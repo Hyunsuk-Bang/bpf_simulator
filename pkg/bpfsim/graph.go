@@ -11,16 +11,16 @@ import (
 	"github.com/dominikbraun/graph/draw"
 )
 
-func GenerateSkeletonGraph(cOut *caperOut) (graph.Graph[int, int], error) {
+func GenerateSkeletonGraph(cOut *CaperOut) (graph.Graph[int, int], error) {
 	g := graph.New(graph.IntHash, graph.Directed())
-	for key, elem := range cOut.bpfBlocks {
+	for key, elem := range cOut.BpfBlocks {
 		err := g.AddVertex(key, graph.VertexAttribute("shape", "box"), graph.VertexAttribute("label", strings.Join(elem, "\\l")))
 		if err != nil {
 			return nil, err
 		}
 	}
 
-	for key, elem := range cOut.sockFilters {
+	for key, elem := range cOut.SockFilters {
 		if elem.jt == -1 && elem.jf == -1 {
 			continue
 		}

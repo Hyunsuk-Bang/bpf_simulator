@@ -23,8 +23,8 @@ func byteArrayToHexString(byteArray []byte) string {
 }
 
 // process raw packet data using output from caper
-func (c *caperOut) ProcessPacket(data []byte) (*bpfSimOut, error) {
-	sf := c.sockFilters[0]
+func (c *CaperOut) ProcessPacket(data []byte) (*bpfSimOut, error) {
+	sf := c.SockFilters[0]
 	var ret []Edge
 
 	r := &Registers{
@@ -77,7 +77,7 @@ func (c *caperOut) ProcessPacket(data []byte) (*bpfSimOut, error) {
 					}
 					ret = append(ret, newEdge)
 					vertex = sf.jt
-					sf = c.sockFilters[sf.jt]
+					sf = c.SockFilters[sf.jt]
 				} else {
 					newEdge := Edge{
 						from: vertex,
@@ -88,7 +88,7 @@ func (c *caperOut) ProcessPacket(data []byte) (*bpfSimOut, error) {
 					}
 					ret = append(ret, newEdge)
 					vertex = sf.jf
-					sf = c.sockFilters[sf.jf]
+					sf = c.SockFilters[sf.jf]
 				}
 			case JEQ:
 				if r.aReg == opcode.val {
@@ -101,7 +101,7 @@ func (c *caperOut) ProcessPacket(data []byte) (*bpfSimOut, error) {
 					}
 					ret = append(ret, newEdge)
 					vertex = sf.jt
-					sf = c.sockFilters[sf.jt]
+					sf = c.SockFilters[sf.jt]
 				} else {
 					newEdge := Edge{
 						from: vertex,
@@ -112,7 +112,7 @@ func (c *caperOut) ProcessPacket(data []byte) (*bpfSimOut, error) {
 					}
 					ret = append(ret, newEdge)
 					vertex = sf.jf
-					sf = c.sockFilters[sf.jf]
+					sf = c.SockFilters[sf.jf]
 				}
 			case JGT:
 				if r.aReg > opcode.val {
@@ -125,7 +125,7 @@ func (c *caperOut) ProcessPacket(data []byte) (*bpfSimOut, error) {
 					}
 					ret = append(ret, newEdge)
 					vertex = sf.jt
-					sf = c.sockFilters[sf.jt]
+					sf = c.SockFilters[sf.jt]
 				} else {
 					newEdge := Edge{
 						from: vertex,
@@ -136,7 +136,7 @@ func (c *caperOut) ProcessPacket(data []byte) (*bpfSimOut, error) {
 					}
 					ret = append(ret, newEdge)
 					vertex = sf.jf
-					sf = c.sockFilters[sf.jf]
+					sf = c.SockFilters[sf.jf]
 				}
 			case JGE:
 				if r.aReg >= opcode.val {
@@ -149,7 +149,7 @@ func (c *caperOut) ProcessPacket(data []byte) (*bpfSimOut, error) {
 					}
 					ret = append(ret, newEdge)
 					vertex = sf.jt
-					sf = c.sockFilters[sf.jt]
+					sf = c.SockFilters[sf.jt]
 				} else {
 					newEdge := Edge{
 						from: vertex,
@@ -160,7 +160,7 @@ func (c *caperOut) ProcessPacket(data []byte) (*bpfSimOut, error) {
 					}
 					ret = append(ret, newEdge)
 					vertex = sf.jf
-					sf = c.sockFilters[sf.jf]
+					sf = c.SockFilters[sf.jf]
 				}
 			}
 		}

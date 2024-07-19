@@ -18,10 +18,10 @@ type CaperArgs struct {
 	MaxRec    int
 }
 
-type caperOut struct {
-	symbolicBPF string
-	sockFilters map[int]SockFilter
-	bpfBlocks   map[int][]string
+type CaperOut struct {
+	SymbolicBPF string
+	SockFilters map[int]SockFilter
+	BpfBlocks   map[int][]string
 }
 
 type bpfSimOut struct {
@@ -30,26 +30,30 @@ type bpfSimOut struct {
 	Base64Img string
 }
 
-const caperBinDir = "/usr/bin/caper"
+const caperBinDir = "caper/caper.byte"
 
-func RunBpfSim(pcapFile string, pktIdx int, pktNum int, cArgs *CaperArgs) (string, []*bpfSimOut, error) {
-	// get caper args from form
+//const caperBinDir = "usr/bin/caper"
+
+func GetCaperOut(cArgs *CaperArgs) (*CaperOut, error) {
 	symbolicBPF, err := caperExec(cArgs)
 	if err != nil {
-		return "", nil, err
+		return nil, err
 	}
 
 	sockFilters, bpfBlocks, err := ParseBPF(string(symbolicBPF))
 	if err != nil {
-		return "", nil, err
+		return nil, err
 	}
 
-	cOut := &caperOut{
-		symbolicBPF: symbolicBPF,
-		sockFilters: sockFilters,
-		bpfBlocks:   bpfBlocks,
+	cOut := &CaperOut{
+		SymbolicBPF: symbolicBPF,
+		SockFilters: sockFilters,
+		BpfBlocks:   bpfBlocks,
 	}
+	return cOut, nil
+}
 
+func RunBpfSim(pcapFile string, pktIdx int, pktNum int, cOut *CaperOut) (string, []*bpfSimOut, error) {
 	g, err := GenerateSkeletonGraph(cOut)
 	if err != nil {
 		return "", nil, err
@@ -102,7 +106,7 @@ func RunBpfSim(pcapFile string, pktIdx int, pktNum int, cArgs *CaperArgs) (strin
 	for gOut := range graphResultChan {
 		finalOut = append(finalOut, gOut)
 	}
-	return symbolicBPF, finalOut, nil
+	return cOut.SymbolicBPF, finalOut, nil
 }
 
 func caperExec(cargs *CaperArgs) (string, error) {
@@ -137,7 +141,7 @@ func (c *CaperArgs) toFlags() []string {
 	return args
 }
 
-func (c *caperOut) processPacket(pkt []byte, pcapResultChan chan<- *bpfSimOut, wg *sync.WaitGroup) {
+func (c *CaperOut) processPacket(pkt []byte, pcapResultChan chan<- *bpfSimOut, wg *sync.WaitGroup) {
 	defer wg.Done()
 	pOut, _ := c.ProcessPacket(pkt)
 	// if err != nil {
