@@ -1,25 +1,27 @@
-FROM --platform=linux/amd64 ocaml/opam:debian-ocaml-4.08-flambda AS BUILDER
-#FROM ocaml/opam:debian-ocaml-4.08-flambda AS builder
+FROM --platform=linux/amd64 ocaml/opam:debian-ocaml-4.08-flambda
+#FROM ocaml/opam:debian-ocaml-4.08-flambda
 
 RUN sudo apt-get update \
  && sudo apt-get install -y m4 \
- && sudo apt-get install libpcap-dev -y
+ && sudo apt-get install libpcap-dev wget -y
 RUN opam init -y
 RUN opam install -y ocamlfind \
  && opam install -y ocamlbuild \
  && opam install -y menhir
-RUN git clone https://gitlab.com/hbang3/bpf_simulator.git
-RUN cd bpf_simulator
-RUN git submodule update --init --recursive
-RUN cd caper && ./build.sh
 
-RUN $HOME
-RUN wget https://go.dev/dl/go1.22.5.linux-amd64.tar.gz
-RUN sudo tar -C /usr/local -xzf go1.22.5.linux-amd64.tar.gz
+
+# install go
+RUN wget https://go.dev/dl/go1.23.4.linux-amd64.tar.gz
+RUN sudo tar -C /usr/local -xzf go1.23.4.linux-amd64.tar.gz
 RUN export PATH=$PATH:/usr/local/go/bin
 
-RUN cd bpf_simulator
-ENV PORT 8080
-RUN go mod tidy
+WORKDIR $HOME
+RUN git clone https://gitlab.com/hbang3/bpf_simulator.git
 
-CMD ["go", "run", "cmd/api/main.go"]
+WORKDIR $HOME/bpf_simulator
+RUN git clone https://gitlab.com/niksu/caper.git
+RUN cd caper && ./build.sh
+ENV PORT 8080
+RUN /usr/local/go/bin/go mod tidy
+
+CMD ["/usr/local/go/bin/go", "run", "cmd/api/main.go"]
