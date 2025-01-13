@@ -14,6 +14,8 @@ func (s *Server) RegisterRoutes() http.Handler {
 	r.HandlerFunc(http.MethodPost, "/process", s.process)
 	r.HandlerFunc(http.MethodGet, "/about", s.about)
 	r.HandlerFunc(http.MethodGet, "/jumptarget-mismatch", s.jumptargetMismatch)
+	r.HandlerFunc(http.MethodGet, "/healthz", s.healtz)
+	r.HandlerFunc(http.MethodGet, "/started", s.started)
 	r.HandlerFunc(http.MethodGet, "/", s.home)
 
 	std := alice.New(s.recoverPanic, s.logRequest, commonHeader)

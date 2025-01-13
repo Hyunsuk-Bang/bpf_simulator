@@ -9,6 +9,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"time"
 )
 
 type ProcessForm struct {
@@ -26,6 +27,23 @@ func (s *Server) home(w http.ResponseWriter, r *http.Request) {
 	s.render(w, r, http.StatusOK, "home.tmpl.html", templateData{
 		Form: "",
 	})
+}
+
+func (s *Server) started(w http.ResponseWriter, r *http.Request) {
+	w.WriteHeader(200)
+	data := (time.Since(s.StartedTime)).String()
+	w.Write([]byte(data))
+}
+
+func (s *Server) healtz(w http.ResponseWriter, r *http.Request) {
+	duration := time.Since(s.StartedTime)
+	if duration.Seconds() > 10 {
+		w.WriteHeader(500)
+		w.Write([]byte(fmt.Sprintf("error: %v", duration.Seconds())))
+	} else {
+		w.WriteHeader(200)
+		w.Write([]byte("ok"))
+	}
 }
 
 func (s *Server) process(w http.ResponseWriter, r *http.Request) {

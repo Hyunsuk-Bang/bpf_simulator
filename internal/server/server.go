@@ -19,9 +19,12 @@ type Server struct {
 	logger        *zap.SugaredLogger
 	templateCache map[string]*template.Template
 	cache         cmap.ConcurrentMap[string, *bpfsim.CaperOut]
+
+	HttpServer  *http.Server
+	StartedTime time.Time
 }
 
-func NewServer() *http.Server {
+func NewServer() *Server {
 	logger, err := zap.NewProduction()
 	if err != nil {
 		panic("error instantiating logger")
@@ -37,7 +40,7 @@ func NewServer() *http.Server {
 	caperCache := cmap.New[*bpfsim.CaperOut]()
 
 	port, _ := strconv.Atoi(os.Getenv("PORT"))
-	NewServer := &Server{
+	newServer := &Server{
 		port:          port,
 		logger:        sugar,
 		templateCache: tCache,
@@ -45,13 +48,14 @@ func NewServer() *http.Server {
 	}
 
 	// Declare Server config
-	server := &http.Server{
-		Addr:         fmt.Sprintf(":%d", NewServer.port),
-		Handler:      NewServer.RegisterRoutes(),
+	httpServer := &http.Server{
+		Addr:         fmt.Sprintf(":%d", newServer.port),
+		Handler:      newServer.RegisterRoutes(),
 		IdleTimeout:  time.Minute,
 		ReadTimeout:  10 * time.Second,
 		WriteTimeout: 30 * time.Second,
 	}
 
-	return server
+	newServer.HttpServer = httpServer
+	return newServer
 }

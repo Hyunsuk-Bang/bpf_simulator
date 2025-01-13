@@ -25,7 +25,7 @@ func (s *Server) logRequest(next http.Handler) http.Handler {
 			method = r.Method
 			uri    = r.URL.RequestURI()
 		)
-		s.logger.Info("received request", "ip: ", ip, "proto: ", proto, "method: ", method, "uri: ", uri)
+		s.logger.Infow("received request", "ip", ip, "proto", proto, "method", method, "uri", uri)
 
 		next.ServeHTTP(w, r)
 	})
@@ -36,7 +36,6 @@ func (s *Server) recoverPanic(next http.Handler) http.Handler {
 		defer func() {
 			if err := recover(); err != nil {
 				w.Header().Set("Connection", "Close")
-
 				s.serverError(w, r, fmt.Errorf("%s", err))
 			}
 		}()

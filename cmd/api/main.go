@@ -3,12 +3,13 @@ package main
 import (
 	"bpf-simulator/internal/server"
 	"fmt"
+	"time"
 )
 
 func main() {
-	server := server.NewServer()
-
-	err := server.ListenAndServe()
+	srv := server.NewServer()
+	err := srv.HttpServer.ListenAndServe()
+	srv.StartedTime = time.Now()
 	if err != nil {
 		panic(fmt.Sprintf("cannot start server: %s", err))
 	}
