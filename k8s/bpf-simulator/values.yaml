@@ -5,7 +5,7 @@ replicaCount: 3
 
 image:
   repository: banghsk99/bpf-simulator
-  pullPolicy: IfNotPresent
+  pullPolicy: Always
   tag: latest
 
 ingress:
