@@ -78,7 +78,6 @@ func RunBpfSim(pcapFile string, pktIdx int, pktNum int, cOut *CaperOut) (string,
 		}
 		if i >= pktIdx && i < (pktIdx+pktNum) {
 			wg.Add(1)
-			fmt.Println("?")
 			// process each packet based on the output of caper
 			go cOut.processPacket(packet.Data(), bpfSimChan, &wg)
 			i++

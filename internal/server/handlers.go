@@ -41,6 +41,9 @@ func (s *Server) healtz(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) process(w http.ResponseWriter, r *http.Request) {
+	//increment prometheus counter
+	requestCount.Inc()
+
 	err := r.ParseMultipartForm(MAX_PCAP_FILE_SIZE)
 	if err != nil {
 		s.logger.Error("MultipartForm parsing error", err)
