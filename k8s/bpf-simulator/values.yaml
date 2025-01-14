@@ -3,6 +3,8 @@
 # This will set the replicaset count more information can be found here: https://kubernetes.io/docs/concepts/workloads/controllers/replicaset/
 replicaCount: 3
 
+namespace: bpf-simulator
+
 image:
   repository: banghsk99/bpf-simulator
   pullPolicy: Always
@@ -25,6 +27,9 @@ readinessProbe:
   httpGet:
     path: /started
     port: http
+
+monitoring:
+  enabled: true
 
 nodeSelector: {}
 tolerations: []

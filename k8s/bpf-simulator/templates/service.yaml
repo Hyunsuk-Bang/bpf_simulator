@@ -1,7 +1,9 @@
+---
 apiVersion: v1
 kind: Service
 metadata:
   name: {{ include "bpf-simulator.fullname" . }}
+  namespace: {{ .Values.namespace }}
   labels:
     {{- include "bpf-simulator.labels" . | nindent 4 }}
 spec:
@@ -13,3 +15,18 @@ spec:
       name: http
   selector:
     {{- include "bpf-simulator.selectorLabels" . | nindent 4 }}
+---
+{{- if .Values.monitoring.enabled }}
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: bpf-simualtor
+  namespace: {{ .Values.namespace }}
+spec:
+  endpoints:
+  - interval: 30s
+    port: /metrics
+  selector:
+    matchLabels:
+      {{- include "bpf-simulator.labels" . | nindent 6 }}
+{{- end }}
