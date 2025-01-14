@@ -41,8 +41,8 @@ func (s *Server) healtz(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) process(w http.ResponseWriter, r *http.Request) {
-	//increment prometheus counter
-	requestCount.Inc()
+	promRequestCount.Inc()
+	startTime := time.Now()
 
 	err := r.ParseMultipartForm(MAX_PCAP_FILE_SIZE)
 	if err != nil {
@@ -181,6 +181,10 @@ func (s *Server) process(w http.ResponseWriter, r *http.Request) {
 		SymbolicBPF: SymbolicBPF,
 		ProcessForm: form,
 	})
+
+	timeTaken := time.Now().Sub(startTime).Milliseconds()
+	s.logger.Infow("time taken to process", "t", timeTaken)
+	promRequestProcessTimeHist.Observe(float64(timeTaken))
 }
 
 func (s *Server) example(w http.ResponseWriter, r *http.Request) {
