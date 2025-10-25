@@ -8,28 +8,23 @@ namespace: bpf-simulator
 image:
   repository: banghsk99/bpf-simulator
   pullPolicy: Always
-  tag: latest
+  tag: 0.1.0
 
 ingress:
-  enabled: false
-
-podLabels: {}
+  enabled: true
+  className: cloudflare-tunnel
+  hosts:
+  - host: bpfsimulator.com
+    paths:
+    - path: /
+      pathType: Prefix
 
 service:
   type: ClusterIP
   port: 8080
 
-livenessProbe:
-  httpGet:
-    path: /healthz
-    port: http
-readinessProbe:
-  httpGet:
-    path: /started
-    port: http
-
 monitoring:
-  enabled: true
+  enabled: false
 
 nodeSelector: {}
 tolerations: []

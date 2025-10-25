@@ -2,7 +2,7 @@
 apiVersion: v1
 kind: Service
 metadata:
-  name: {{ include "bpf-simulator.fullname" . }}
+  name: bpf-simulator
   namespace: {{ .Values.namespace }}
   labels:
     {{- include "bpf-simulator.labels" . | nindent 4 }}

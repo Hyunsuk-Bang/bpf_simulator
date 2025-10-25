@@ -2,7 +2,7 @@
 apiVersion: networking.k8s.io/v1
 kind: Ingress
 metadata:
-  name: {{ include "bpf-simulator.fullname" . }}
+  name: bpf-simulator
   labels:
     {{- include "bpf-simulator.labels" . | nindent 4 }}
   {{- with .Values.ingress.annotations }}
@@ -35,7 +35,7 @@ spec:
             {{- end }}
             backend:
               service:
-                name: {{ include "bpf-simulator.fullname" $ }}
+                name: bpf-simulator
                 port:
                   number: {{ $.Values.service.port }}
           {{- end }}
