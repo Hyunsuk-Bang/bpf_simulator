@@ -34,6 +34,11 @@ const caperBinDir = "caper/caper.byte"
 
 //const caperBinDir = "usr/bin/caper"
 
+func (cArgs *CaperArgs) String() string {
+	return fmt.Sprintf("PcapExp: %s, Quite: %v, Optimized: %v, Expand: %v, MaxRec: %d",
+		cArgs.PcapExp, cArgs.Quite, cArgs.Optimized, cArgs.Expand, cArgs.MaxRec)
+}
+
 func GetCaperOut(cArgs *CaperArgs) (*CaperOut, error) {
 	symbolicBPF, err := caperExec(cArgs)
 	if err != nil {

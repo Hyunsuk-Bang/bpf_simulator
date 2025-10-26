@@ -128,6 +128,8 @@ func (s *Server) process(w http.ResponseWriter, r *http.Request) {
 		PktIdx:         pktIdx,
 	}
 
+	s.logger.Info("process form ", form)
+
 	if strings.TrimSpace(form.PcapExpression) == "" {
 		form.FieldErrors["pcap-expression"] = "This field cannot be blank"
 	}
@@ -153,7 +155,7 @@ func (s *Server) process(w http.ResponseWriter, r *http.Request) {
 	s.logger.Info("get caper arguments ", cArgs)
 
 	var caperOut *bpfsim.CaperOut
-	if cout, ok := s.cache.Get(form.PcapExpression); ok {
+	if cout, ok := s.cache.Get(&cArgs); ok {
 		s.logger.Info("cache hit!")
 		caperOut = cout
 	} else {
@@ -215,7 +217,7 @@ func (s *Server) example(w http.ResponseWriter, r *http.Request) {
 	s.logger.Info("get caper arguments ", cArgs)
 
 	var caperOut *bpfsim.CaperOut
-	if cout, ok := s.cache.Get(form.PcapExpression); ok {
+	if cout, ok := s.cache.Get(&cArgs); ok {
 		s.logger.Info("cache hit!")
 		caperOut = cout
 	} else {
@@ -225,7 +227,7 @@ func (s *Server) example(w http.ResponseWriter, r *http.Request) {
 			s.logger.Error("cannot get output from caper", err)
 			s.serverError(w, r, err)
 		}
-		s.cache.Set(form.PcapExpression, caperOut)
+		s.cache.Set(&cArgs, caperOut)
 	}
 	SymbolicBPF, Results, err := bpfsim.RunBpfSim("./pcap_files/chrome-cloudflare-quic.pcapng", form.PktIdx, form.PktNum, caperOut)
 	if err != nil {

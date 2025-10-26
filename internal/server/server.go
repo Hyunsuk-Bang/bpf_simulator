@@ -18,7 +18,7 @@ type Server struct {
 	port          int
 	logger        *zap.SugaredLogger
 	templateCache map[string]*template.Template
-	cache         cmap.ConcurrentMap[string, *bpfsim.CaperOut]
+	cache         cmap.ConcurrentMap[*bpfsim.CaperArgs, *bpfsim.CaperOut]
 
 	HttpServer  *http.Server
 	StartedTime time.Time
@@ -36,8 +36,7 @@ func NewServer() *Server {
 	if err != nil {
 		sugar.Fatal("cannot parse templates", err)
 	}
-
-	caperCache := cmap.New[*bpfsim.CaperOut]()
+	caperCache := cmap.NewStringer[*bpfsim.CaperArgs, *bpfsim.CaperOut]()
 
 	port, _ := strconv.Atoi(os.Getenv("PORT"))
 	newServer := &Server{
