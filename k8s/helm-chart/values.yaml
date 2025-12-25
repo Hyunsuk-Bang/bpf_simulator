@@ -8,7 +8,7 @@ namespace: bpf-simulator
 image:
   repository: banghsk99/bpf-simulator
   pullPolicy: Always
-  tag: 0.1.0
+  tag: 0.1.2
 
 ingress:
   enabled: true

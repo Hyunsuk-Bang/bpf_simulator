@@ -1,10 +1,9 @@
 {{ define "content" }}
-    <div class="container">
-        <div class="card">
-            <div class="card-header">
-                <h2>About Jump Target Mismatch</h2>
-            </div>
-            <div class="card-body">
+<div class="card">
+    <div class="card-header">
+        <h2>About Jump Target Mismatch</h2>
+    </div>
+    <div class="card-body">
                 <p>Consider a piece of semantically correct BPF code that causes an error when attaching it to the kernel.</p>
                 <pre><code>$ ./caper.byte -not_expand -BPF_optimized -max_rec 3 -q -e "ether proto \ip6 && ip6 protochain 58 && icmp6 protochain 17"
 (000) ldh [12]
@@ -21,11 +20,11 @@
             </div>
         </div>
 
-        <div class="card">
-            <div class="card-header">
-                <h2>Bit Overflow</h2>
-            </div>
-            <div class="card-body">
+<div class="card">
+    <div class="card-header">
+        <h2>Bit Overflow</h2>
+    </div>
+    <div class="card-body">
                 <p>I encounter the fascinating truth about the 'jt' (Jump true) and 'jf' (Jump false) fields within BPF's sock_filter struct. These fields are not absolute line numbers as one might assume. Instead, they denote relative offsets from the current filter code. Below is the struct definition of sock_filter (BPF) from linux/filter.h.</p>
                 <pre><code>struct sock_filter    /* Filter block */
 {
@@ -43,11 +42,11 @@ current_line(1) + 16 + 1 = 18
             </div>
         </div>
 
-        <div class="card">
-            <div class="card-header">
-                <h2>Investigating Possible Error Causes</h2>
-            </div>
-            <div class="card-body">
+<div class="card">
+    <div class="card-header">
+        <h2>Investigating Possible Error Causes</h2>
+    </div>
+    <div class="card-body">
                 <p>Although the semantics of BPF are violated, it is still a valid instruction to jump to line 18. We must clarify what causes the error at line 18.</p>
                 <pre><code>(015): st M[15]
 (016): ldb [x + 14]
@@ -94,11 +93,11 @@ l005: ret #0
             </div>
         </div>
 
-        <div class="card">
-            <div class="card-header">
-                <h2>Caper's Solution: Using Jump Limitations</h2>
-            </div>
-            <div class="card-body">
+<div class="card">
+    <div class="card-header">
+        <h2>Caper's Solution: Using Jump Limitations</h2>
+    </div>
+    <div class="card-body">
                 <p>Caper approaches the challenge by leveraging the 'jmp' (Jump absolute) instruction. Unlike jt and jf, 'jmp' does not rely on relative offsets; instead, it employs an unsigned 32-bit 'k' field to precisely specify the target line number. This maneuver effectively eradicates the concerns surrounding jump overflow, rendering the previous conundrum obsolete. Observe the below demonstration.</p>
                 <pre><code>$ ./caper.byte -not_expand -BPF_optimized -max_rec 3 -q -p -e "ether proto \ip6 && ip6 protochain 58 && icmp6 protochain 17"
 (000) ldh [12]
@@ -112,16 +111,15 @@ l005: ret #0
             </div>
         </div>
 
-        <div class="card">
-            <div class="card-header">
-                <h2>Conclusions</h2>
-            </div>
-            <div class="card-body">
+<div class="card">
+    <div class="card-header">
+        <h2>Conclusions</h2>
+    </div>
+    <div class="card-body">
                 <p>Takeaways from this experiment: the kernel's rejection of the BPF code likely emanates from invoking the 'ld' instruction to fetch data from an uninitialized memory location (M[15]). It is imperative to bear in mind that BPF behavior can exhibit nuances contingent on kernel versions and configurations. Through harnessing 'jmp' instructions, the bit overflow and its following predicament that causes daunting error have been sidestepped.</p>
                 <p>In your journey through the world of BPF, always remember that the devil lies in the details, and diligent investigation can unravel the enigmatic code behaviors.</p>
                 <p>Happy Filtering!</p>
-            </div>
-        </div>
     </div>
+</div>
 
 {{ end }}
