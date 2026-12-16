@@ -7,7 +7,15 @@ RUN opam init -y
 RUN opam install -y ocamlfind \
  && opam install -y ocamlbuild \
  && opam install -y menhir
-RUN git clone https://gitlab.com/niksu/caper.git
+# Pinned to a commit so a new upstream push changes the build only when bumped here.
+# Currently niksu/caper!85 (BPF from the AST, header context in disjunctions,
+# identical-block merging); switch CAPER_REF to master once it merges.
+ARG CAPER_REF=refs/merge-requests/85/head
+ARG CAPER_COMMIT=eae87d67609cfc374c7fe75b658a5e9430966a7c
+RUN git clone https://gitlab.com/niksu/caper.git \
+ && cd caper \
+ && git fetch origin "${CAPER_REF}" \
+ && git checkout --detach "${CAPER_COMMIT}"
 RUN cd caper && ./build.sh caper.native
 
 # --- The Go server -------------------------------------------------------

@@ -36,20 +36,18 @@ tcp that has a port which is one of [80, 443]</code></pre>
                         <p>Caper provides a compiler for BPF.</p>
                         <pre class="code"><code>$ ./caper.byte -BPF_optimized -q -p -e "tcp or udp"
 (000) ldh [12]
-(001) jeq #0x800               jt 2      jf 5
+(001) jeq #0x800               jt 2      jf 4
 (002) ldb [23]
-(003) jeq #0x6                 jt 13     jf 4
-(004) jeq #0x11                jt 13     jf 14
-(005) jeq #0x86dd              jt 6      jf 14
-(006) ldb [20]
-(007) jeq #0x6                 jt 13     jf 8
-(008) jeq #0x2c                jt 9      jf 11
-(009) ldb [54]
-(010) jeq #0x6                 jt 13     jf 12
-(011) jeq #0x11                jt 13     jf 14
-(012) jeq #0x11                jt 13     jf 14
-(013) ret #262144
-(014) ret #0</code></pre>
+(003) jeq #0x6                 jt 11     jf 10
+(004) jeq #0x86dd              jt 5      jf 12
+(005) ldb [20]
+(006) jeq #0x6                 jt 11     jf 7
+(007) jeq #0x2c                jt 8      jf 10
+(008) ldb [54]
+(009) jeq #0x6                 jt 11     jf 10
+(010) jeq #0x11                jt 11     jf 12
+(011) ret #262144
+(012) ret #0</code></pre>
                         <p>Impressive! But you might wonder why bother with Caper when we already have libpcap doing the job. Well, it's true that libpcap has been around for a while, but it's slowly turning into legacy code, making contributors hesitant to engage with it. Caper is more flexible to embrace changes and improve continuously. We welcome feedback and actively consider user requests to refine our BPF capabilities. Caper introduces exciting features that enhance libpcap's BPF functionality.</p>
                     </section>
                     <section>
