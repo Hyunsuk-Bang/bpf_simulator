@@ -1,17 +1,29 @@
 # Default values for bpf-simulator.
 
 # This will set the replicaset count more information can be found here: https://kubernetes.io/docs/concepts/workloads/controllers/replicaset/
-replicaCount: 3
+replicaCount: 2
 
 namespace: bpf-simulator
 
 image:
   repository: banghsk99/bpf-simulator
-  pullPolicy: Always
-  tag: 0.1.0
+  pullPolicy: IfNotPresent
+  tag: 0.1.6
 
-ingress:
+# Published through the homelab's caas edge: the route attaches to the tenant's caas-edge/edge
+# Gateway, and caas copies it to the management cluster's internet-facing Gateway. The hostname
+# must be granted to the tenant (TenantCluster spec.ingress.hostnames).
+httpRoute:
   enabled: true
+  parentRefs:
+  - name: edge
+    namespace: caas-edge
+  hostnames:
+  - bpfsimulator.com
+
+# Legacy: the k3s cluster's Cloudflare tunnel ingress controller.
+ingress:
+  enabled: false
   className: cloudflare-tunnel
   hosts:
   - host: bpfsimulator.com
@@ -20,7 +32,8 @@ ingress:
       pathType: Prefix
 
 service:
-  type: ClusterIP
+  # The caas edge reaches tenant apps through LoadBalancer IPs.
+  type: LoadBalancer
   port: 8080
 
 monitoring:
