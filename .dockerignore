@@ -1,0 +1,12 @@
+.git
+.gitignore
+.env
+main
+caper/
+frontend/
+k8s/
+tests/
+*.md
+Dockerfile
+.dockerignore
+.DS_Store

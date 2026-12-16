@@ -10,9 +10,11 @@ import (
 
 func (s *Server) RegisterRoutes() http.Handler {
 	r := httprouter.New()
-	r.ServeFiles("/static/*filepath", http.Dir("static"))
+	staticFiles := staticCacheControl(http.FileServer(http.Dir("static")))
+	r.Handler(http.MethodGet, "/static/*filepath", http.StripPrefix("/static", staticFiles))
 	r.HandlerFunc(http.MethodGet, "/example", s.example)
 	r.HandlerFunc(http.MethodPost, "/process", s.process)
+	r.HandlerFunc(http.MethodGet, "/bpf", s.bpf)
 	r.HandlerFunc(http.MethodGet, "/about", s.about)
 	r.HandlerFunc(http.MethodGet, "/jumptarget-mismatch", s.jumptargetMismatch)
 	r.HandlerFunc(http.MethodGet, "/healthz", s.healtz)

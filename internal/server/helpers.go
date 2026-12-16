@@ -10,7 +10,7 @@ const MAX_PCAP_FILE_SIZE = 2 << 20
 func (s *Server) render(w http.ResponseWriter, r *http.Request, status int, page string, data templateData) {
 	ts, ok := s.templateCache[page]
 	if !ok {
-		err := fmt.Errorf("template %d does not exists", page)
+		err := fmt.Errorf("template %s does not exist", page)
 		s.serverError(w, r, err)
 		return
 	}

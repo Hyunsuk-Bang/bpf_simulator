@@ -1,8 +1,8 @@
 package server
 
 import (
+	"html/template"
 	"path/filepath"
-	"text/template"
 	"time"
 )
 
@@ -11,6 +11,8 @@ type templateData struct {
 	Results     any
 	SymbolicBPF string
 	ProcessForm ProcessForm
+	// ActivePage marks the current nav item, e.g. "home", "about".
+	ActivePage string
 }
 
 func humanDate(t time.Time) string {

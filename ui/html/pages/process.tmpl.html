@@ -1,120 +1,151 @@
 {{ define "results" }}
+{{ $accepted := 0 }}{{ range .Results }}{{ if .Accepted }}{{ $accepted = add $accepted 1 }}{{ end }}{{ end }}
+
+<section class="run" aria-labelledby="run-title">
+    <div class="run__head">
+        <h1 class="run__expr" id="run-title"><code>{{ if .ProcessForm.PcapExpression }}{{ .ProcessForm.PcapExpression }}{{ else }}(empty expression){{ end }}</code></h1>
+        <a class="run__new" href="/">New simulation</a>
+    </div>
+    <p class="run__summary">{{ $accepted }} of {{ len .Results }} packets accepted, from #{{ .ProcessForm.PktIdx }} of {{ .ProcessForm.FileName }}. Optimizer {{ if .ProcessForm.Optimize }}on{{ else }}off{{ end }}, expansion {{ if .ProcessForm.NotExpand }}off{{ else }}on{{ end }}, protochain depth {{ .ProcessForm.MaxRec }}.</p>
+</section>
+
+<section class="packets" aria-labelledby="packets-title">
+    <div class="packets__head">
+        <h2 class="packets__title" id="packets-title">Packets</h2>
+        <p class="packets__hint"><span class="dot dot--accepted" aria-hidden="true"></span> accepted <span class="dot" aria-hidden="true"></span> dropped. Pick a packet to see its path.</p>
+    </div>
+    <div class="packets__scroll">
+        <table class="packet-table">
+            <thead>
+                <tr>
+                    <th scope="col" class="col-no">No.</th>
+                    <th scope="col" class="col-verdict"><span class="visually-hidden">Verdict</span></th>
+                    <th scope="col" class="col-time">Time</th>
+                    <th scope="col" class="col-addr">Source</th>
+                    <th scope="col" class="col-addr">Destination</th>
+                    <th scope="col" class="col-proto">Protocol</th>
+                    <th scope="col" class="col-num">Length</th>
+                    <th scope="col" class="col-info">Info</th>
+                </tr>
+            </thead>
+            <tbody>
+                {{ range $i, $r := .Results }}
+                <tr class="{{ if .Accepted }}is-accepted{{ else }}is-dropped{{ end }}{{ if eq $i 0 }} is-selected{{ end }}" data-row="{{ $i }}">
+                    <td class="col-no"><button type="button" class="row-pick" data-show="{{ $i }}" aria-pressed="{{ if eq $i 0 }}true{{ else }}false{{ end }}" aria-label="Packet {{ .Index }}">{{ .Index }}</button></td>
+                    <td class="col-verdict"><span class="verdict-cell" title="{{ if .Accepted }}Accepted{{ else }}Dropped{{ end }}"><span class="visually-hidden">{{ if .Accepted }}Accepted{{ else }}Dropped{{ end }}</span></span></td>
+                    <td class="col-time">{{ .Time }}</td>
+                    <td class="col-addr" title="{{ .Source }}">{{ .Source }}</td>
+                    <td class="col-addr" title="{{ .Destination }}">{{ .Destination }}</td>
+                    <td class="col-proto">{{ .Protocol }}</td>
+                    <td class="col-num">{{ .Length }}</td>
+                    <td class="col-info" title="{{ .Info }}">{{ .Info }}</td>
+                </tr>
+                {{ end }}
+            </tbody>
+        </table>
+    </div>
+</section>
+
+<div class="workspace" id="workspace">
+    <div class="workspace__main">
+        {{ range $i, $r := .Results }}
+        <article class="packet" data-packet="{{ $i }}"{{ if ne $i 0 }} hidden{{ end }} aria-labelledby="packet-{{ $i }}-title">
+            <header class="packet__head">
+                <h2 id="packet-{{ $i }}-title">Packet {{ .Index }}</h2>
+                <p class="verdict{{ if .Accepted }} verdict--accepted{{ end }}">{{ if .Accepted }}Accepted{{ else }}Dropped{{ end }} <code>ret #{{ .ReturnValue }}</code></p>
+                <div class="packet__controls">
+                    <button type="button" class="square-button" data-step="-1" aria-label="Previous packet"{{ if eq $i 0 }} disabled{{ end }}>&larr;</button>
+                    <button type="button" class="square-button" data-step="1" aria-label="Next packet"{{ if eq (add $i 1) (len $.Results) }} disabled{{ end }}>&rarr;</button>
+                    <button type="button" class="text-button" data-zoom>Actual size</button>
+                </div>
+            </header>
+            <figure class="graph">
+                <div class="graph__viewport" tabindex="0" role="group" aria-label="Control-flow graph for packet {{ .Index }}">
+                    <img src="data:image/svg+xml;base64,{{ .GraphSVG }}" alt="Control-flow graph of the BPF program, with the blocks packet {{ .Index }} executed marked.">
+                </div>
+                <figcaption>Marked blocks ran for this packet. Black arrows are the jumps it took, with the A and X registers at each jump.</figcaption>
+            </figure>
+        </article>
+        {{ end }}
+    </div>
+
+    <aside class="workspace__side">
+        {{ range $i, $r := .Results }}
+        <section class="panel" data-packet="{{ $i }}"{{ if ne $i 0 }} hidden{{ end }}>
+            <h3>Bytes of packet {{ .Index }}</h3>
+            <pre class="code code--hex">{{ .RawPacket }}</pre>
+        </section>
+        {{ end }}
+        <section class="panel">
+            <h3>BPF program</h3>
+            <pre class="code">{{ .SymbolicBPF }}</pre>
+        </section>
+    </aside>
+</div>
 
 <script>
-(function() {
-    let currentPage = 1;
-    const buttonsPerPage = 10;
-    const totalButtons = {{ len .Results }};
-    const totalPages = Math.ceil(totalButtons / buttonsPerPage);
-    let activeIndex = 0;
+(function () {
+    var picks = document.querySelectorAll('.row-pick');
+    var rows = document.querySelectorAll('tr[data-row]');
+    var views = document.querySelectorAll('[data-packet]');
+    var workspace = document.getElementById('workspace');
+    var total = picks.length;
+    var active = 0;
 
-    function renderButtons() {
-        const buttonContainer = document.getElementById('buttonContainer');
-        if (!buttonContainer) return;
+    function show(i, opts) {
+        if (i < 0 || i >= total) return;
+        opts = opts || {};
+        active = i;
+        for (var v = 0; v < views.length; v++) {
+            views[v].hidden = Number(views[v].getAttribute('data-packet')) !== i;
+        }
+        for (var r = 0; r < rows.length; r++) {
+            rows[r].classList.toggle('is-selected', r === i);
+            picks[r].setAttribute('aria-pressed', r === i ? 'true' : 'false');
+        }
+        rows[i].scrollIntoView({ block: 'nearest' });
+        if (opts.focusRow) picks[i].focus({ preventScroll: true });
+        if (opts.focusStep) {
+            // Keep keyboard focus on the arrow that was used, now in the newly shown packet.
+            var next = document.querySelector('.packet:not([hidden]) [data-step="' + opts.focusStep + '"]:not([disabled])') ||
+                       document.querySelector('.packet:not([hidden]) [data-step]:not([disabled])');
+            if (next) next.focus();
+        }
+    }
 
-        buttonContainer.innerHTML = '';
+    document.addEventListener('click', function (e) {
+        var row = e.target.closest('tr[data-row]');
+        if (row) { show(Number(row.getAttribute('data-row'))); return; }
 
-        const startIndex = (currentPage - 1) * buttonsPerPage;
-        const endIndex = Math.min(startIndex + buttonsPerPage, totalButtons);
+        var step = e.target.closest('[data-step]');
+        if (step) { show(active + Number(step.getAttribute('data-step')), { focusStep: step.getAttribute('data-step') }); return; }
 
-        for (let i = startIndex; i < endIndex; i++) {
-            const button = document.createElement('button');
-            button.type = 'button';
-            if (i === activeIndex) {
-                button.className = 'btn';
-            } else {
-                button.className = 'btn btn-secondary';
-            }
-            button.textContent = i + 1;
-            button.addEventListener('click', function() {
-                toggleTable(i);
-                activeIndex = i;
-                renderButtons();
+        var zoom = e.target.closest('[data-zoom]');
+        if (zoom) {
+            var on = workspace.classList.toggle('is-actual-size');
+            document.querySelectorAll('[data-zoom]').forEach(function (z) {
+                z.textContent = on ? 'Fit to width' : 'Actual size';
             });
-            buttonContainer.appendChild(button);
         }
-    }
+    });
 
-    function nextPage() {
-        if (currentPage < totalPages) {
-            currentPage++;
-            renderButtons();
-        }
-    }
-
-    function previousPage() {
-        if (currentPage > 1) {
-            currentPage--;
-            renderButtons();
-        }
-    }
-
-    window.nextPage = nextPage;
-    window.previousPage = previousPage;
-
-    document.addEventListener('DOMContentLoaded', function() {
-        renderButtons();
+    document.addEventListener('keydown', function (e) {
+        if (e.altKey || e.ctrlKey || e.metaKey) return;
+        if (e.target.closest('input, textarea, select, .graph__viewport')) return;
+        var inTable = e.target.closest('.packet-table');
+        if (e.key === 'ArrowLeft' || (inTable && e.key === 'ArrowUp')) { e.preventDefault(); show(active - 1, { focusRow: !!inTable }); }
+        if (e.key === 'ArrowRight' || (inTable && e.key === 'ArrowDown')) { e.preventDefault(); show(active + 1, { focusRow: !!inTable }); }
     });
 })();
 </script>
 
-<div class="card">
-    <div class="card-body">
-        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: var(--spacing-lg);">
-            <dl class="row">
-                <dt>PCAP Expression</dt>
-                <dd>{{ .ProcessForm.PcapExpression }}</dd>
-
-                <dt>File Name</dt>
-                <dd>{{ .ProcessForm.FileName }}</dd>
-
-                <dt>Max Recursion Depth</dt>
-                <dd>{{ .ProcessForm.MaxRec }}</dd>
-            </dl>
-            <dl class="row">
-                <dt>Packet Index</dt>
-                <dd>{{ .ProcessForm.PktIdx }}</dd> 
-
-                <dt>Number of Packets</dt>
-                <dd>{{ .ProcessForm.PktNum }}</dd>
-
-                <dt>Optimize</dt>
-                <dd>{{ .ProcessForm.Optimize }}</dd>
-
-                <dt>Not Expand</dt>
-                <dd>{{ .ProcessForm.NotExpand }}</dd>
-            </dl>
-        </div>
-    </div>
-</div>
-
-<div class="card">
-    <div class="card-body">
-        <div class="pagination">
-            <button type="button" class="btn" onclick="previousPage()">Previous</button>
-            <div id="buttonContainer" class="d-flex justify-content-center"></div>
-            <button type="button" class="btn" onclick="nextPage()">Next</button>
-        </div>
-    </div>
-</div>
-
-{{ range $i, $result := .Results }}
-<table id="table-{{ $i }}" class="table table-bordered table-striped toggle-table" style="{{ if eq $i 0 }}display: table;{{ else }}display: none;{{ end }}">
-    <thead>
-        <tr>
-            <th>RAW PACKET</th>
-            <th>BPF</th>
-            <th>Graph</th>
-        </tr>
-    </thead>
-    <tbody>
-        <tr>
-            <td><pre>{{ .RawPacket }}</pre></td>
-            <td><pre>{{ $.SymbolicBPF }}</pre></td>
-            <td><div class="box"><img src="data:image/png;base64,{{ .Base64Img }}" alt="Graph"></div></td>
-        </tr>
-    </tbody>
-</table>
 {{ end }}
 
+
+{{ define "content" }}
+<section class="empty">
+    <h1>No packets to show</h1>
+    <p>Caper compiled the filter, but the range you picked has no packets in it. Start at a lower packet number, or check that the capture file isn't empty.</p>
+    <a class="button" href="/">Back to the form</a>
+</section>
 {{ end }}

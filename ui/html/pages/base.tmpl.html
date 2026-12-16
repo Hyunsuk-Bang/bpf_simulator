@@ -3,87 +3,103 @@
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <link rel="icon" type="image/x-icon" href="/favicon.jpeg">
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Inconsolata:wght@300;400;500;600&display=swap" rel="stylesheet">
-    <link rel="stylesheet" type="text/css" href="/static/main.css">
+    <meta name="description" content="Compile a tcpdump filter with Caper, run it against packets from your own capture, and see the path each packet takes through the BPF program.">
+    <meta name="theme-color" content="#ffffff">
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 5h18l-7 8v6l-4 2v-8z'/%3E%3C/svg%3E">
+    <link rel="stylesheet" type="text/css" href="/static/main.css?v=4">
     <title>BPF Simulator</title>
 </head>
 <body>
-    <header class="header text-center">
-        <h1><a href="/">BPF Simulator</a></h1>
-        <p>powered by <a href="https://gitlab.com/niksu/caper">Caper</a><br>authored by <a href="https://yetanotherblogs.com">Hyunsuk Bang</a></p>
+    <a class="skip-link" href="#main">Skip to content</a>
+
+    <header class="site-header">
+        <div class="brand">
+            <a class="site-title" href="/">BPF Simulator</a>
+            <span class="byline">powered by <a href="https://gitlab.com/niksu/caper">Caper</a>, authored by <a href="https://hyunsuk-bang.github.io/resume/index.html">Hyunsuk Bang</a></span>
+        </div>
+        <nav class="site-nav" aria-label="Main">
+            <a href="/"{{ if eq .ActivePage "home" }} aria-current="page"{{ end }}>Simulate</a>
+            <a href="/example"{{ if eq .ActivePage "example" }} aria-current="page"{{ end }}>Example</a>
+            <a href="/bpf"{{ if eq .ActivePage "bpf" }} aria-current="page"{{ end }}>BPF basics</a>
+            <a href="/about"{{ if or (eq .ActivePage "about") (eq .ActivePage "jumptarget") }} aria-current="page"{{ end }}>About Caper</a>
+        </nav>
     </header>
-    
-    <main class="container">
-        <div class="card">
-            <div class="card-body">
-                <form id="pcap-form" action="/process" method="POST" enctype="multipart/form-data">
-                    <div class="form-group row">
-                        <label for="pcap-file-name">PCAP File:</label>
-                        <input type="file" id="pcap-file-name" name="pcap-file" class="form-control-file" accept=".pcap,.pcapng,.cap" required>
-                    </div>
 
-                    <div class="form-group row">
-                        <label for="pkt-idx">Starting index of pcap file:</label>
-                        <input type="number" id="pkt-idx" name="pkt-idx" min="0" value="0" class="form-control">
-                        <label for="pkt-num">Number of Packets to process:</label>
-                        <input type="number" id="pkt-num" name="pkt-num" min="1" max="50" value="10" class="form-control">
-                    </div>
-
-                    <div class="form-group row">
-                        <label for="pcap-expression">PCAP Expression:</label>
-                        <input type="text" id="pcap-expression" name="pcap-expression" class="form-control" placeholder="e.g., tcp or udp">
-                    </div>
-
-                    <div class="form-group row">
-                        <label for="max_rec">Recursion Depth (0~8):</label>
-                        <input type="number" id="max_rec" name="max_rec" min="0" max="8" value="0" class="form-control">
-                        <div class="form-check">
-                            <input type="checkbox" id="optimized" name="optimized" class="form-check-input">
-                            <label for="optimized" class="form-check-label">Optimize</label>
-                        </div>
-                        <div class="form-check">
-                            <input type="checkbox" id="not_expand" name="not_expand" class="form-check-input">
-                            <label for="not_expand" class="form-check-label">Not-expand</label>
-                        </div>
-                    </div>
-
-                    <div class="form-group row">
-                        <div class="text-right" style="width: 100%;">
-                            <button type="submit" class="btn">Submit</button>
-                        </div>
-                    </div>
-                </form>
-            </div>
-        </div>
-    </main>
-    
-    <main class="container">
-        <div id="bpf-out">
+    <main id="main" class="page{{ if .Results }} page--wide{{ end }}">
         {{ if .Results }}
-            {{ template "results" . }}
+            {{ block "results" . }}{{ end }}
         {{ else }}
-            {{ template "content" . }}
+            {{ block "content" . }}{{ end }}
         {{ end }}
-        </div>
     </main>
-    
+
     <script>
-        window.toggleTable = function(index) {
-            const tables = document.getElementsByClassName('toggle-table');
-            for (let i = 0; i < tables.length; i++) {
-                tables[i].style.display = (i === index) ? 'table' : 'none';
-            }
-        };
+        // Caper + Graphviz can take several seconds; a full-page POST gives no feedback on its own.
+        document.addEventListener('submit', function (e) {
+            var form = e.target.closest('#pcap-form');
+            if (!form) return;
+            var btn = form.querySelector('[data-submit]');
+            if (!btn) return;
+            btn.setAttribute('aria-disabled', 'true');
+            btn.textContent = 'Running Caper…';
+        });
     </script>
 </body>
 </html>
 
+{{ define "pcap-form" }}
+<form id="pcap-form" class="sim-form" action="/process" method="POST" enctype="multipart/form-data">
+    {{ with .ProcessForm.FieldErrors }}
+    <div class="notice" role="alert">
+        <strong>The simulation didn't run.</strong> Fix the fields marked below and run it again.
+    </div>
+    {{ end }}
 
+    <div class="sim-form__top">
+        <label class="sim-form__label" for="pcap-expression">Filter expression</label>
+        <a class="sim-form__example" href="/example">Try the example</a>
+    </div>
+    <div class="command">
+        <input type="text" id="pcap-expression" name="pcap-expression"
+               class="input input--expression" placeholder="tcp or udp"
+               value="{{ .ProcessForm.PcapExpression }}"
+               spellcheck="false" autocomplete="off" autocapitalize="off">
+        <button type="submit" class="button" data-submit>Run simulation</button>
+    </div>
+    {{ with index .ProcessForm.FieldErrors "pcap-expression" }}<p class="field-error">{{ . }}</p>{{ end }}
 
+    <div class="params">
+        <div class="param param--file">
+            <label for="pcap-file-name">Capture file</label>
+            <input type="file" id="pcap-file-name" name="pcap-file" class="input input--file"
+                   accept=".pcap,.pcapng,.cap" required aria-describedby="params-hint">
+        </div>
+        <div class="param">
+            <label for="pkt-idx">Start at</label>
+            <input type="number" id="pkt-idx" name="pkt-idx" class="input" min="0" value="0" aria-describedby="params-hint">
+        </div>
+        <div class="param">
+            <label for="pkt-num">Packets</label>
+            <input type="number" id="pkt-num" name="pkt-num" class="input" min="1" max="50" value="10" aria-describedby="params-hint">
+        </div>
+        <div class="param">
+            <label for="max_rec">Protochain</label>
+            <input type="number" id="max_rec" name="max_rec" class="input" min="0" max="8" value="0" aria-describedby="params-hint">
+        </div>
+    </div>
+    <p class="hint" id="params-hint">A .pcap, .pcapng or .cap file up to 2&nbsp;MB. Up to 50 packets per run, counting from 0.</p>
+    {{ with index .ProcessForm.FieldErrors "pcap-file" }}<p class="field-error">{{ . }}</p>{{ end }}
+    {{ with index .ProcessForm.FieldErrors "max-rec" }}<p class="field-error">{{ . }}</p>{{ end }}
 
-
-
-
+    <div class="switches">
+        <label class="check">
+            <input type="checkbox" id="optimized" name="optimized">
+            <span class="check__name">Optimize</span> <span class="check__hint">with Caper's BPF optimizer</span>
+        </label>
+        <label class="check">
+            <input type="checkbox" id="not_expand" name="not_expand">
+            <span class="check__name">Don't expand</span> <span class="check__hint">compile the expression as written</span>
+        </label>
+    </div>
+</form>
+{{ end }}

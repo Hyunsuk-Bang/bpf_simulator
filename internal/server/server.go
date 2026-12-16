@@ -3,10 +3,10 @@ package server
 import (
 	"bpf-simulator/pkg/bpfsim"
 	"fmt"
+	"html/template"
 	"net/http"
 	"os"
 	"strconv"
-	"text/template"
 	"time"
 
 	_ "github.com/joho/godotenv/autoload"

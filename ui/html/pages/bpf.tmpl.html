@@ -1,0 +1,36 @@
+{{ define "content" }}
+
+<div class="page-head">
+    <h1>Discovering BPF</h1>
+    <p>What the Berkeley Packet Filter is, and what its compiled code actually looks like.</p>
+</div>
+
+<article class="prose">
+    <p>BPF, short for Berkeley Packet Filter, has been a powerful tool for analyzing network traffic since its inception in 1992. Utilizing its own instruction sets and registers, BPF efficiently captures incoming packets by generating a control flow graph.</p>
+    <p>This technique is employed by renowned tools such as <a href="https://www.tcpdump.org/index.html">tcpdump and libpcap</a> to capture packets based on higher-level filter expressions known as 'pcap expressions.' These expressions are then transformed into BPF code to effectively process network data.</p>
+
+    <h2>Peeking into BPF codes</h2>
+    <p>Curious to see how BPF code looks? You can easily inspect it by typing a simple command. Here's an example:</p>
+    <pre class="code"><code>$ tcpdump -d "tcp or udp"
+(000) ldh      [12]
+(001) jeq      #0x86dd          jt 2  jf 7
+(002) ldb      [20]
+(003) jeq      #0x6             jt 11 jf 4
+(004) jeq      #0x2c            jt 5  jf 10
+(005) ldb      [54]
+(006) jeq      #0x6             jt 11 jf 10
+(007) jeq      #0x800           jt 8  jf 12
+(008) ldb      [23]
+(009) jeq      #0x6             jt 11 jf 10
+(010) jeq      #0x11            jt 11 jf 12
+(011) ret      #1514
+(012) ret      #0</code></pre>
+    <p>These BPF codes, depending on the operating system, are either being interpreted by a virtual machine or compiled into machine code by a just-in-time compiler and executed in the kernel.</p>
+    <p>Thorough explanations of BPF can be found in the original paper, <a href="https://www.tcpdump.org/papers/bpf-usenix93.pdf">The BSD Packet Filter</a>.</p>
+
+    <h2>Where Caper comes in</h2>
+    <p>libpcap has compiled these programs for decades, but it leaves ambiguities in the expression and stumbles on some IPv6 and protochain cases. Caper expands the expression fully and compiles it more carefully &mdash; see <a href="/about">The power of Caper</a>.</p>
+    <p><a href="/">Run a simulation</a> with your own capture to see one of these programs at work.</p>
+</article>
+
+{{ end }}

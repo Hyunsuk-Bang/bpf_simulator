@@ -25,7 +25,8 @@ type ProcessForm struct {
 
 func (s *Server) home(w http.ResponseWriter, r *http.Request) {
 	s.render(w, r, http.StatusOK, "home.tmpl.html", templateData{
-		Form: "",
+		Form:       "",
+		ActivePage: "home",
 	})
 }
 
@@ -126,6 +127,7 @@ func (s *Server) process(w http.ResponseWriter, r *http.Request) {
 		MaxRec:         maxRecVal,
 		PktNum:         maxPktsNum,
 		PktIdx:         pktIdx,
+		FieldErrors:    map[string]string{},
 	}
 
 	s.logger.Info("process form ", form)
@@ -134,15 +136,19 @@ func (s *Server) process(w http.ResponseWriter, r *http.Request) {
 		form.FieldErrors["pcap-expression"] = "This field cannot be blank"
 	}
 	if form.MaxRec < 0 || form.MaxRec > 8 {
-		form.FieldErrors["max-rec"] = "max-rec must be bewteen 0 and 8"
+		form.FieldErrors["max-rec"] = "Recursion depth must be between 0 and 8"
 	}
 	if form.FileName == "" {
-		form.FieldErrors["pcap-file"] = "File must be given"
+		form.FieldErrors["pcap-file"] = "A PCAP file is required"
 	}
 
-	// TODO create error tmpl
 	if len(form.FieldErrors) > 0 {
-		s.render(w, r, http.StatusUnprocessableEntity, "error.tmpl.html", templateData{})
+		// html/template escapes the echoed expression contextually.
+		s.render(w, r, http.StatusUnprocessableEntity, "home.tmpl.html", templateData{
+			ProcessForm: form,
+			ActivePage:  "home",
+		})
+		return
 	}
 
 	cArgs := bpfsim.CaperArgs{
@@ -162,8 +168,17 @@ func (s *Server) process(w http.ResponseWriter, r *http.Request) {
 		s.logger.Info("cache miss!")
 		caperOut, err = bpfsim.GetCaperOut(&cArgs)
 		if err != nil {
-			s.logger.Error("cannot get output from caper")
+			// A filter Caper cannot compile is bad input, not a server fault.
+			// Without returning here, caperOut stays nil and RunBpfSim panics.
+			s.logger.Error("cannot get output from caper ", err)
+			form.FieldErrors["pcap-expression"] = "Caper could not compile this expression"
+			s.render(w, r, http.StatusUnprocessableEntity, "home.tmpl.html", templateData{
+				ProcessForm: form,
+				ActivePage:  "home",
+			})
+			return
 		}
+		s.cache.Set(&cArgs, caperOut)
 	}
 
 	fileName := fmt.Sprintf("./pcap_files/%s", form.FileName)
@@ -171,6 +186,7 @@ func (s *Server) process(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		s.logger.Error(err)
 		s.serverError(w, r, err)
+		return
 	}
 	s.logger.Info("bpf out", SymbolicBPF)
 
@@ -182,6 +198,7 @@ func (s *Server) process(w http.ResponseWriter, r *http.Request) {
 		Results:     Results,
 		SymbolicBPF: SymbolicBPF,
 		ProcessForm: form,
+		ActivePage:  "home",
 	})
 
 	timeTaken := time.Now().Sub(startTime).Milliseconds()
@@ -226,6 +243,7 @@ func (s *Server) example(w http.ResponseWriter, r *http.Request) {
 		if err != nil {
 			s.logger.Error("cannot get output from caper", err)
 			s.serverError(w, r, err)
+			return
 		}
 		s.cache.Set(&cArgs, caperOut)
 	}
@@ -233,6 +251,7 @@ func (s *Server) example(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		s.logger.Error(err)
 		s.serverError(w, r, err)
+		return
 	}
 	s.logger.Info("bpf out", SymbolicBPF)
 
@@ -240,17 +259,27 @@ func (s *Server) example(w http.ResponseWriter, r *http.Request) {
 		Results:     Results,
 		SymbolicBPF: SymbolicBPF,
 		ProcessForm: form,
+		ActivePage:  "example",
+	})
+}
+
+func (s *Server) bpf(w http.ResponseWriter, r *http.Request) {
+	s.render(w, r, http.StatusOK, "bpf.tmpl.html", templateData{
+		Form:       "",
+		ActivePage: "bpf",
 	})
 }
 
 func (s *Server) about(w http.ResponseWriter, r *http.Request) {
 	s.render(w, r, http.StatusOK, "about.tmpl.html", templateData{
-		Form: "",
+		Form:       "",
+		ActivePage: "about",
 	})
 }
 
 func (s *Server) jumptargetMismatch(w http.ResponseWriter, r *http.Request) {
 	s.render(w, r, http.StatusOK, "jumptarget-mismatch.tmpl.html", templateData{
-		Form: "",
+		Form:       "",
+		ActivePage: "jumptarget",
 	})
 }

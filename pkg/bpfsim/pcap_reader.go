@@ -171,7 +171,11 @@ func (c *CaperOut) ProcessPacket(data []byte) (*bpfSimOut, error) {
 	out := &bpfSimOut{
 		Edges:     ret,
 		RawPacket: byteArrayToHexString(data),
-		Base64Img: "",
+	}
+	// The loop stops on the block holding the ret instruction the packet reached.
+	if n := len(sf.opcodes); n > 0 && sf.opcodes[n-1].inst == RET {
+		out.ReturnValue = sf.opcodes[n-1].val
+		out.Accepted = out.ReturnValue != 0
 	}
 	return out, nil
 }

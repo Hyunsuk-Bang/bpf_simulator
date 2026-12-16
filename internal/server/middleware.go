@@ -17,6 +17,18 @@ func commonHeader(next http.Handler) http.Handler {
 	})
 }
 
+// staticCacheControl makes browsers revalidate static assets instead of
+// falling back to heuristic caching. Go's file server sends only Last-Modified,
+// which let browsers serve a stale main.css long after it changed. "no-cache"
+// still allows caching — it just requires a conditional request first, so the
+// common case stays a cheap 304.
+func staticCacheControl(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Cache-Control", "no-cache")
+		next.ServeHTTP(w, r)
+	})
+}
+
 func (s *Server) logRequest(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		var (

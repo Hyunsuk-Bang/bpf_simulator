@@ -3,7 +3,9 @@ package bpfsim
 import (
 	"fmt"
 	"os/exec"
+	"sort"
 	"sync"
+	"time"
 
 	"github.com/dominikbraun/graph"
 	"github.com/google/gopacket"
@@ -27,7 +29,15 @@ type CaperOut struct {
 type bpfSimOut struct {
 	Edges     []Edge
 	RawPacket string
-	Base64Img string
+	// GraphSVG is the control-flow graph as a base64-encoded SVG document.
+	GraphSVG string
+	// Index is the packet's position in the capture (0-based).
+	Index int
+	// ReturnValue is the operand of the ret instruction the packet reached;
+	// Accepted is true when it is non-zero (the filter keeps the packet).
+	ReturnValue uint32
+	Accepted    bool
+	PacketSummary
 }
 
 const caperBinDir = "caper/caper.byte"
@@ -75,18 +85,23 @@ func RunBpfSim(pcapFile string, pktIdx int, pktNum int, cOut *CaperOut) (string,
 	defer handle.Close()
 
 	i := 0
+	var start time.Time // timestamp of the capture's first packet, for the Time column
 	packetSource := gopacket.NewPacketSource(handle, handle.LinkType())
 	for packet := range packetSource.Packets() {
+		if i == 0 {
+			start = packet.Metadata().Timestamp
+		}
 		if i < pktIdx {
 			i++
 			continue
 		}
-		if i >= pktIdx && i < (pktIdx+pktNum) {
-			wg.Add(1)
-			// process each packet based on the output of caper
-			go cOut.processPacket(packet.Data(), bpfSimChan, &wg)
-			i++
+		if i >= pktIdx+pktNum {
+			break // past the requested range; no need to read the rest of the file
 		}
+		wg.Add(1)
+		// process each packet based on the output of caper
+		go cOut.processPacket(i, packet.Data(), summarize(packet, start), bpfSimChan, &wg)
+		i++
 	}
 
 	wg.Wait()
@@ -108,8 +123,12 @@ func RunBpfSim(pcapFile string, pktIdx int, pktNum int, cOut *CaperOut) (string,
 
 	finalOut := []*bpfSimOut{}
 	for gOut := range graphResultChan {
-		finalOut = append(finalOut, gOut)
+		if gOut != nil {
+			finalOut = append(finalOut, gOut)
+		}
 	}
+	// Packets are simulated concurrently; put them back in capture order.
+	sort.Slice(finalOut, func(a, b int) bool { return finalOut[a].Index < finalOut[b].Index })
 	return cOut.SymbolicBPF, finalOut, nil
 }
 
@@ -145,9 +164,13 @@ func (c *CaperArgs) toFlags() []string {
 	return args
 }
 
-func (c *CaperOut) processPacket(pkt []byte, pcapResultChan chan<- *bpfSimOut, wg *sync.WaitGroup) {
+func (c *CaperOut) processPacket(idx int, pkt []byte, summary PacketSummary, pcapResultChan chan<- *bpfSimOut, wg *sync.WaitGroup) {
 	defer wg.Done()
 	pOut, _ := c.ProcessPacket(pkt)
+	if pOut != nil {
+		pOut.Index = idx
+		pOut.PacketSummary = summary
+	}
 	// if err != nil {
 	// 	log.Fatal(err)
 	// 	pcapResultChan <- &pcapOutput{}
