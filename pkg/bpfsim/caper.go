@@ -1,13 +1,13 @@
 package bpfsim
 
 import (
+	"encoding/base64"
 	"fmt"
 	"os/exec"
 	"sort"
 	"sync"
 	"time"
 
-	"github.com/dominikbraun/graph"
 	"github.com/google/gopacket"
 	"github.com/google/gopacket/pcap"
 )
@@ -24,6 +24,9 @@ type CaperOut struct {
 	SymbolicBPF string
 	SockFilters map[int]SockFilter
 	BpfBlocks   map[int][]string
+	// layout is the program's control-flow graph, laid out once and shared by
+	// every packet so they are all drawn the same way.
+	layout *graphLayout
 }
 
 type bpfSimOut struct {
@@ -65,16 +68,15 @@ func GetCaperOut(cArgs *CaperArgs) (*CaperOut, error) {
 		SockFilters: sockFilters,
 		BpfBlocks:   bpfBlocks,
 	}
+	cOut.layout, err = layoutProgram(cOut)
+	if err != nil {
+		return nil, err
+	}
 	return cOut, nil
 }
 
 func RunBpfSim(pcapFile string, pktIdx int, pktNum int, cOut *CaperOut) (string, []*bpfSimOut, error) {
-	g, err := GenerateSkeletonGraph(cOut)
-	if err != nil {
-		return "", nil, err
-	}
-
-	// 2. process raw packet
+	// process raw packet
 	var wg sync.WaitGroup
 	bpfSimChan := make(chan *bpfSimOut, pktNum)
 
@@ -107,25 +109,14 @@ func RunBpfSim(pcapFile string, pktIdx int, pktNum int, cOut *CaperOut) (string,
 	wg.Wait()
 	close(bpfSimChan)
 
-	graphResultChan := make(chan *bpfSimOut, pktNum)
-	// 3. generate Graph Image
+	// Every packet is drawn on the program's one layout.
+	finalOut := []*bpfSimOut{}
 	for bOut := range bpfSimChan {
 		if bOut == nil {
 			continue
 		}
-		wg.Add(1)
-		// generate graph based on the bpfSimulation
-		go bOut.generateGraph(i, g, graphResultChan, &wg)
-	}
-
-	wg.Wait()
-	close(graphResultChan)
-
-	finalOut := []*bpfSimOut{}
-	for gOut := range graphResultChan {
-		if gOut != nil {
-			finalOut = append(finalOut, gOut)
-		}
+		bOut.GraphSVG = base64.StdEncoding.EncodeToString(cOut.layout.render(bOut.Edges))
+		finalOut = append(finalOut, bOut)
 	}
 	// Packets are simulated concurrently; put them back in capture order.
 	sort.Slice(finalOut, func(a, b int) bool { return finalOut[a].Index < finalOut[b].Index })
@@ -176,13 +167,4 @@ func (c *CaperOut) processPacket(idx int, pkt []byte, summary PacketSummary, pca
 	// 	pcapResultChan <- &pcapOutput{}
 	// }
 	pcapResultChan <- pOut
-}
-
-func (b *bpfSimOut) generateGraph(idx int, g graph.Graph[int, int], graphResultChan chan<- *bpfSimOut, wg *sync.WaitGroup) {
-	defer wg.Done()
-	newPout, _ := b.GenerateBPFSimulationResult(idx, g)
-	// if err != nil {
-	// 	graphResultChan <- &pcapOutput{}
-	// }
-	graphResultChan <- newPout
 }

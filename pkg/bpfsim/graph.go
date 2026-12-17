@@ -2,126 +2,338 @@ package bpfsim
 
 import (
 	"bytes"
-	"encoding/base64"
+	"encoding/json"
 	"fmt"
+	"html"
 	"os/exec"
+	"sort"
+	"strconv"
 	"strings"
-
-	"github.com/dominikbraun/graph"
-	"github.com/dominikbraun/graph/draw"
 )
+
+// The control-flow graph is laid out once per program and every packet is drawn
+// on that same layout, so blocks and arrows stay put while you step through
+// packets; only the marking changes.
+//
+// Graphviz does the layout (`dot -Tjson`) and the SVG is written here from the
+// geometry it returns. Nothing a packet adds may change that geometry, so the
+// registers at each jump are not edge labels (which dot lays out) but a footer
+// line in the block that jumped, reserved in every block that can jump.
 
 // Graph styling. The page around the graph is black and white; the one colour is
 // the highlighter that marks the blocks this packet executed.
 const (
 	graphFont      = "Inconsolata,DejaVu Sans Mono,Menlo,monospace"
+	svgFont        = "Inconsolata, 'DejaVu Sans Mono', Menlo, monospace"
 	inkColor       = "#000000"
 	idleEdgeColor  = "#b8b8b8"
 	idleNodeColor  = "#8c8c8c"
 	highlightColor = "#ffe14a"
+	graphPad       = 11.0 // points of margin around the drawing
 )
 
-func GenerateSkeletonGraph(cOut *CaperOut) (graph.Graph[int, int], error) {
-	g := graph.New(graph.IntHash, graph.Directed())
-	for key, elem := range cOut.BpfBlocks {
-		// A trailing \l left-aligns every line of the block, including the last.
-		label := strings.Join(elem, "\\l") + "\\l"
-		err := g.AddVertex(key, graph.VertexAttribute("shape", "box"), graph.VertexAttribute("label", label))
-		if err != nil {
-			return nil, err
-		}
-	}
+// footerPlaceholder reserves the footer at its widest: the branch taken, then
+// the A and X registers when it was taken.
+const footerPlaceholder = "jt  A=0xFFFFFFFF  X=0xFFFFFFFF"
 
-	for key, elem := range cOut.SockFilters {
-		if elem.jt == -1 && elem.jf == -1 {
-			continue
-		}
-		err := g.AddEdge(key, elem.jt, idleEdge()...)
-		if err != nil {
-			return nil, err
-		}
-
-		err = g.AddEdge(key, elem.jf, idleEdge()...)
-		if err != nil {
-			return nil, err
-		}
-	}
-	return g, nil
-}
-
-func idleEdge() []func(*graph.EdgeProperties) {
-	return []func(*graph.EdgeProperties){
-		graph.EdgeAttribute("color", idleEdgeColor),
-		graph.EdgeAttribute("style", "dashed"),
-		graph.EdgeAttribute("penwidth", "0.8"),
-		graph.EdgeAttribute("arrowsize", "0.6"),
-	}
-}
-
-// edgeToLabel names the branch the way BPF does (jt / jf) and shows the registers
-// at the moment of the jump.
-func edgeToLabel(edge Edge) string {
+func footerText(e Edge) string {
 	branch := "jf"
-	if edge.cond {
+	if e.cond {
 		branch = "jt"
 	}
-	return fmt.Sprintf(" %s  A=0x%X  X=0x%X ", branch, edge.aReg, edge.xReg)
+	return fmt.Sprintf("%s  A=0x%X  X=0x%X", branch, e.aReg, e.xReg)
 }
 
-func (bOut *bpfSimOut) GenerateBPFSimulationResult(idx int, skeletonGraph graph.Graph[int, int]) (*bpfSimOut, error) {
-	new_graph, err := skeletonGraph.Clone()
+type point struct{ x, y float64 }
+
+// textLine is one line of text as Graphviz placed it: at is the baseline start
+// for left-aligned text, the baseline centre for centred text.
+type textLine struct {
+	at     point
+	anchor string
+	size   float64
+	text   string
+}
+
+type layoutNode struct {
+	id     int
+	box    []point
+	text   []textLine
+	footer *textLine // where the registers go; nil for blocks that return
+}
+
+// branch identifies an edge by the block it leaves and the way it leaves.
+// Keying on the target instead would conflate jt and jf when both go to the
+// same block.
+type branch struct {
+	from int
+	cond bool
+}
+
+type layoutEdge struct {
+	branch
+	curve []point // cubic Bézier: start, then three points per segment
+	arrow []point // arrowhead polygon
+}
+
+type graphLayout struct {
+	width, height float64
+	nodes         []layoutNode
+	edges         []layoutEdge
+}
+
+// programDOT describes the program to Graphviz with blocks and edges in a fixed
+// order (blocks by label, jt before jf), so the same program always gets the
+// same layout; ordering=out keeps jt on the left of jf.
+func programDOT(cOut *CaperOut) (string, map[string]branch) {
+	keys := make([]int, 0, len(cOut.BpfBlocks))
+	for k := range cOut.BpfBlocks {
+		keys = append(keys, k)
+	}
+	sort.Ints(keys)
+
+	var b strings.Builder
+	b.WriteString("digraph bpf {\n")
+	b.WriteString("\tordering=out; nodesep=0.35; ranksep=0.45;\n")
+	fmt.Fprintf(&b, "\tnode [shape=box, fontname=%q, fontsize=12, margin=\"0.14,0.07\"];\n", graphFont)
+	b.WriteString("\tedge [arrowsize=0.7];\n")
+
+	ids := map[string]branch{}
+	var edges strings.Builder
+	for _, k := range keys {
+		lines := make([]string, 0, len(cOut.BpfBlocks[k])+1)
+		for _, l := range cOut.BpfBlocks[k] {
+			lines = append(lines, dotEscape(l))
+		}
+		if sf, ok := cOut.SockFilters[k]; ok && (sf.jt != -1 || sf.jf != -1) {
+			lines = append(lines, footerPlaceholder)
+			for _, e := range []struct {
+				to   int
+				cond bool
+				name string
+			}{{sf.jt, true, "jt"}, {sf.jf, false, "jf"}} {
+				id := fmt.Sprintf("%d-%s", k, e.name)
+				ids[id] = branch{from: k, cond: e.cond}
+				fmt.Fprintf(&edges, "\t%d -> %d [id=%q];\n", k, e.to, id)
+			}
+		}
+		// A trailing \l left-aligns every line of the block, including the last.
+		fmt.Fprintf(&b, "\t%d [label=\"%s\\l\"];\n", k, strings.Join(lines, `\l`))
+	}
+	b.WriteString(edges.String())
+	b.WriteString("}\n")
+	return b.String(), ids
+}
+
+func dotEscape(s string) string {
+	return strings.NewReplacer(`\`, `\\`, `"`, `\"`).Replace(s)
+}
+
+// The parts of Graphviz's JSON output used here. The _draw_ family holds xdot
+// drawing operations in Graphviz coordinates (origin bottom-left, in points).
+type xdotOp struct {
+	Op     string       `json:"op"`
+	Points [][2]float64 `json:"points"`
+	Pt     [2]float64   `json:"pt"`
+	Align  string       `json:"align"`
+	Size   float64      `json:"size"`
+	Text   string       `json:"text"`
+}
+
+type dotJSON struct {
+	BB      string `json:"bb"`
+	Objects []struct {
+		Name  string   `json:"name"`
+		Draw  []xdotOp `json:"_draw_"`
+		LDraw []xdotOp `json:"_ldraw_"`
+	} `json:"objects"`
+	Edges []struct {
+		ID    string   `json:"id"`
+		Draw  []xdotOp `json:"_draw_"`
+		HDraw []xdotOp `json:"_hdraw_"`
+	} `json:"edges"`
+}
+
+// layoutProgram runs Graphviz once for the program and keeps the geometry, with
+// y flipped so it can be written straight into SVG.
+func layoutProgram(cOut *CaperOut) (*graphLayout, error) {
+	src, ids := programDOT(cOut)
+	cmd := exec.Command("dot", "-Tjson")
+	cmd.Stdin = strings.NewReader(src)
+	var stderr bytes.Buffer
+	cmd.Stderr = &stderr
+	out, err := cmd.Output()
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("dot: %w: %s", err, strings.TrimSpace(stderr.String()))
 	}
 
-	visited := map[int]bool{}
-	for _, edge := range bOut.Edges {
-		visited[edge.from], visited[edge.to] = true, true
-		err = new_graph.UpdateEdge(
-			edge.from,
-			edge.to,
-			graph.EdgeAttribute("label", edgeToLabel(edge)),
-			graph.EdgeAttribute("style", "solid"),
-			graph.EdgeAttribute("color", inkColor),
-			graph.EdgeAttribute("penwidth", "2.2"),
-			graph.EdgeAttribute("arrowsize", "0.8"))
+	var g dotJSON
+	if err := json.Unmarshal(out, &g); err != nil {
+		return nil, fmt.Errorf("reading dot output: %w", err)
+	}
+	var x0, y0, x1, y1 float64
+	if _, err := fmt.Sscanf(g.BB, "%g,%g,%g,%g", &x0, &y0, &x1, &y1); err != nil {
+		return nil, fmt.Errorf("reading dot bounding box %q: %w", g.BB, err)
+	}
+
+	l := &graphLayout{width: x1 - x0 + 2*graphPad, height: y1 - y0 + 2*graphPad}
+	at := func(p [2]float64) point { return point{p[0] - x0 + graphPad, y1 - p[1] + graphPad} }
+	points := func(ops []xdotOp) []point {
+		for _, op := range ops {
+			switch op.Op {
+			case "b", "B", "p", "P": // Bézier or polygon, outlined or filled
+				ps := make([]point, len(op.Points))
+				for i, p := range op.Points {
+					ps[i] = at(p)
+				}
+				return ps
+			}
+		}
+		return nil
+	}
+	text := func(ops []xdotOp) []textLine {
+		var lines []textLine
+		size := 0.0
+		for _, op := range ops {
+			switch op.Op {
+			case "F":
+				size = op.Size
+			case "T":
+				anchor := map[string]string{"l": "start", "r": "end"}[op.Align]
+				if anchor == "" {
+					anchor = "middle"
+				}
+				lines = append(lines, textLine{at: at(op.Pt), anchor: anchor, size: size, text: op.Text})
+			}
+		}
+		return lines
+	}
+
+	for _, o := range g.Objects {
+		id, err := strconv.Atoi(o.Name)
 		if err != nil {
-			return nil, err
+			continue // not a block
+		}
+		n := layoutNode{id: id, box: points(o.Draw), text: text(o.LDraw)}
+		if last := len(n.text) - 1; last >= 0 && n.text[last].text == footerPlaceholder {
+			n.footer = &n.text[last]
+			n.text = n.text[:last]
+		}
+		l.nodes = append(l.nodes, n)
+	}
+	for _, e := range g.Edges {
+		br, ok := ids[e.ID]
+		if !ok {
+			return nil, fmt.Errorf("dot returned an unknown edge %q", e.ID)
+		}
+		l.edges = append(l.edges, layoutEdge{branch: br, curve: points(e.Draw), arrow: points(e.HDraw)})
+	}
+	sort.Slice(l.nodes, func(a, b int) bool { return l.nodes[a].id < l.nodes[b].id })
+	sort.Slice(l.edges, func(a, b int) bool {
+		ea, eb := l.edges[a], l.edges[b]
+		return ea.from < eb.from || (ea.from == eb.from && ea.cond && !eb.cond)
+	})
+	return l, nil
+}
+
+// render draws the program with the path one packet took marked: the blocks it
+// ran, the jumps it made and the registers at each jump.
+func (l *graphLayout) render(path []Edge) []byte {
+	taken := map[branch]bool{}
+	jumped := map[int]Edge{}         // the jump each executed block made
+	visited := map[int]bool{0: true} // every packet runs the first block
+	for _, e := range path {
+		taken[branch{e.from, e.cond}] = true
+		jumped[e.from] = e
+		visited[e.from], visited[e.to] = true, true
+	}
+
+	var b bytes.Buffer
+	fmt.Fprintf(&b, `<svg xmlns="http://www.w3.org/2000/svg" width="%.2fpt" height="%.2fpt" viewBox="0 0 %.2f %.2f">`+"\n",
+		l.width, l.height, l.width, l.height)
+	fmt.Fprintf(&b, `<g font-family="%s" fill="%s">`+"\n", svgFont, inkColor)
+
+	// Idle edges first, then blocks, then the path on top so nothing hides it.
+	for _, e := range l.edges {
+		if !taken[e.branch] {
+			writeEdge(&b, e, idleEdgeColor, 0.8, true)
 		}
 	}
-	if len(bOut.Edges) == 0 {
-		visited[0] = true // the program returned from its first block
+	for _, n := range l.nodes {
+		stroke, width := idleNodeColor, 0.8
+		if visited[n.id] {
+			stroke, width = inkColor, 1.4
+			fmt.Fprintf(&b, `<polygon points="%s" fill="%s" stroke="%s" stroke-width="%g"/>`+"\n", svgPoints(n.box), highlightColor, stroke, width)
+		} else {
+			fmt.Fprintf(&b, `<polygon points="%s" fill="none" stroke="%s" stroke-width="%g"/>`+"\n", svgPoints(n.box), stroke, width)
+		}
+		for _, t := range n.text {
+			writeText(&b, t, t.text)
+		}
+		if n.footer == nil || len(n.text) == 0 {
+			continue
+		}
+		// A rule between the instructions and the footer, halfway between the
+		// last instruction's descenders and the footer's capitals.
+		last, f := n.text[len(n.text)-1], *n.footer
+		y := (last.at.y + 0.25*last.size + f.at.y - 0.8*f.size) / 2
+		left, right := boxSpan(n.box)
+		fmt.Fprintf(&b, `<line x1="%.2f" y1="%.2f" x2="%.2f" y2="%.2f" stroke="%s" stroke-width="%g"/>`+"\n", left, y, right, y, stroke, width/2)
+		if jump, ok := jumped[n.id]; ok {
+			writeText(&b, f, footerText(jump))
+		}
+	}
+	for _, e := range l.edges {
+		if taken[e.branch] {
+			writeEdge(&b, e, inkColor, 2.2, false)
+		}
 	}
 
-	var dot bytes.Buffer
-	if err := draw.DOT(new_graph, &dot); err != nil {
-		return nil, err
-	}
+	b.WriteString("</g>\n</svg>\n")
+	return b.Bytes()
+}
 
-	// Highlight the executed blocks. DOT merges repeated node statements, so the
-	// extra attributes are appended just before the graph's closing brace.
-	src := dot.String()
-	end := strings.LastIndex(src, "}")
-	if end < 0 {
-		return nil, fmt.Errorf("unexpected DOT output for packet %d", idx)
+// writeEdge draws an edge and its arrowhead.
+func writeEdge(b *bytes.Buffer, e layoutEdge, color string, width float64, dashed bool) {
+	if len(e.curve) > 0 {
+		b.WriteString(`<path d="M`)
+		for i, p := range e.curve {
+			if i == 1 {
+				b.WriteString(" C")
+			}
+			fmt.Fprintf(b, " %.2f,%.2f", p.x, p.y)
+		}
+		fmt.Fprintf(b, `" fill="none" stroke="%s" stroke-width="%g"`, color, width)
+		if dashed {
+			b.WriteString(` stroke-dasharray="5,2"`)
+		}
+		b.WriteString("/>\n")
 	}
-	var marks strings.Builder
-	for v := range visited {
-		fmt.Fprintf(&marks, "\t%d [style=\"filled\", fillcolor=\"%s\", color=\"%s\", penwidth=\"1.4\"];\n", v, highlightColor, inkColor)
+	if len(e.arrow) > 0 {
+		fmt.Fprintf(b, `<polygon points="%s" fill="%s" stroke="%s" stroke-width="0.8"/>`+"\n", svgPoints(e.arrow), color, color)
 	}
-	src = src[:end] + marks.String() + src[end:]
+}
 
-	cmd := exec.Command("dot", "-Tsvg",
-		"-Gbgcolor=transparent", "-Gpad=0.15", "-Gnodesep=0.35", "-Granksep=0.45",
-		"-Nfontname="+graphFont, "-Nfontsize=12", "-Nmargin=0.14,0.07",
-		"-Ncolor="+idleNodeColor, "-Npenwidth=0.8", "-Nfontcolor="+inkColor,
-		"-Efontname="+graphFont, "-Efontsize=10", "-Efontcolor="+inkColor)
-	cmd.Stdin = strings.NewReader(src)
-	svg, err := cmd.Output()
-	if err != nil {
-		return nil, err
-	}
+func writeText(b *bytes.Buffer, t textLine, s string) {
+	fmt.Fprintf(b, `<text x="%.2f" y="%.2f" text-anchor="%s" font-size="%.2f" xml:space="preserve">%s</text>`+"\n",
+		t.at.x, t.at.y, t.anchor, t.size, html.EscapeString(s))
+}
 
-	bOut.GraphSVG = base64.StdEncoding.EncodeToString(svg)
-	return bOut, nil
+func boxSpan(ps []point) (left, right float64) {
+	if len(ps) == 0 {
+		return 0, 0
+	}
+	left, right = ps[0].x, ps[0].x
+	for _, p := range ps[1:] {
+		left, right = min(left, p.x), max(right, p.x)
+	}
+	return left, right
+}
+
+func svgPoints(ps []point) string {
+	parts := make([]string, len(ps))
+	for i, p := range ps {
+		parts[i] = fmt.Sprintf("%.2f,%.2f", p.x, p.y)
+	}
+	return strings.Join(parts, " ")
 }

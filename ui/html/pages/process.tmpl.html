@@ -63,7 +63,7 @@
                 <div class="graph__viewport" tabindex="0" role="group" aria-label="Control-flow graph for packet {{ .Index }}">
                     <img src="data:image/svg+xml;base64,{{ .GraphSVG }}" alt="Control-flow graph of the BPF program, with the blocks packet {{ .Index }} executed marked.">
                 </div>
-                <figcaption>Marked blocks ran for this packet. Black arrows are the jumps it took, with the A and X registers at each jump.</figcaption>
+                <figcaption>Marked blocks ran for this packet; the last line of each says which way it jumped and what the A and X registers held. Black arrows are the jumps it took.</figcaption>
             </figure>
         </article>
         {{ end }}

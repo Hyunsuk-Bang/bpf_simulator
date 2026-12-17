@@ -8,7 +8,7 @@ namespace: bpf-simulator
 image:
   repository: banghsk99/bpf-simulator
   pullPolicy: IfNotPresent
-  tag: 0.1.7
+  tag: 0.1.8
 
 # Published through the homelab's caas edge: the route attaches to the tenant's caas-edge/edge
 # Gateway, and caas copies it to the management cluster's internet-facing Gateway. The hostname

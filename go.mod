@@ -3,7 +3,6 @@ module bpf-simulator
 go 1.22.2
 
 require (
-	github.com/dominikbraun/graph v0.23.0
 	github.com/google/gopacket v1.1.19
 	github.com/joho/godotenv v1.5.1
 	github.com/julienschmidt/httprouter v1.3.0
