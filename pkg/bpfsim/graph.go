@@ -17,8 +17,9 @@ import (
 //
 // Graphviz does the layout (`dot -Tjson`) and the SVG is written here from the
 // geometry it returns. Nothing a packet adds may change that geometry, so the
-// registers at each jump are not edge labels (which dot lays out) but a footer
-// line in the block that jumped, reserved in every block that can jump.
+// registers at each jump are not edge labels (which dot lays out): they are a
+// small tag drawn afterwards under the block that jumped, beside the arrow it
+// took, in the gap dot leaves between rows.
 
 // Graph styling. The page around the graph is black and white; the one colour is
 // the highlighter that marks the blocks this packet executed.
@@ -30,13 +31,12 @@ const (
 	idleNodeColor  = "#8c8c8c"
 	highlightColor = "#ffe14a"
 	graphPad       = 11.0 // points of margin around the drawing
+	tagSize        = 10.0 // font size of the register tags
+	tagCharWidth   = 0.6  // monospace advance, in font sizes, to keep tags on the canvas
 )
 
-// footerPlaceholder reserves the footer at its widest: the branch taken, then
-// the A and X registers when it was taken.
-const footerPlaceholder = "jt  A=0xFFFFFFFF  X=0xFFFFFFFF"
-
-func footerText(e Edge) string {
+// jumpTag names the branch a block took and the registers when it took it.
+func jumpTag(e Edge) string {
 	branch := "jf"
 	if e.cond {
 		branch = "jt"
@@ -56,10 +56,9 @@ type textLine struct {
 }
 
 type layoutNode struct {
-	id     int
-	box    []point
-	text   []textLine
-	footer *textLine // where the registers go; nil for blocks that return
+	id   int
+	box  []point
+	text []textLine
 }
 
 // branch identifies an edge by the block it leaves and the way it leaves.
@@ -106,7 +105,6 @@ func programDOT(cOut *CaperOut) (string, map[string]branch) {
 			lines = append(lines, dotEscape(l))
 		}
 		if sf, ok := cOut.SockFilters[k]; ok && (sf.jt != -1 || sf.jf != -1) {
-			lines = append(lines, footerPlaceholder)
 			for _, e := range []struct {
 				to   int
 				cond bool
@@ -214,12 +212,7 @@ func layoutProgram(cOut *CaperOut) (*graphLayout, error) {
 		if err != nil {
 			continue // not a block
 		}
-		n := layoutNode{id: id, box: points(o.Draw), text: text(o.LDraw)}
-		if last := len(n.text) - 1; last >= 0 && n.text[last].text == footerPlaceholder {
-			n.footer = &n.text[last]
-			n.text = n.text[:last]
-		}
-		l.nodes = append(l.nodes, n)
+		l.nodes = append(l.nodes, layoutNode{id: id, box: points(o.Draw), text: text(o.LDraw)})
 	}
 	for _, e := range g.Edges {
 		br, ok := ids[e.ID]
@@ -259,28 +252,16 @@ func (l *graphLayout) render(path []Edge) []byte {
 			writeEdge(&b, e, idleEdgeColor, 0.8, true)
 		}
 	}
+	nodes := map[int]layoutNode{}
 	for _, n := range l.nodes {
-		stroke, width := idleNodeColor, 0.8
+		nodes[n.id] = n
 		if visited[n.id] {
-			stroke, width = inkColor, 1.4
-			fmt.Fprintf(&b, `<polygon points="%s" fill="%s" stroke="%s" stroke-width="%g"/>`+"\n", svgPoints(n.box), highlightColor, stroke, width)
+			fmt.Fprintf(&b, `<polygon points="%s" fill="%s" stroke="%s" stroke-width="1.4"/>`+"\n", svgPoints(n.box), highlightColor, inkColor)
 		} else {
-			fmt.Fprintf(&b, `<polygon points="%s" fill="none" stroke="%s" stroke-width="%g"/>`+"\n", svgPoints(n.box), stroke, width)
+			fmt.Fprintf(&b, `<polygon points="%s" fill="none" stroke="%s" stroke-width="0.8"/>`+"\n", svgPoints(n.box), idleNodeColor)
 		}
 		for _, t := range n.text {
 			writeText(&b, t, t.text)
-		}
-		if n.footer == nil || len(n.text) == 0 {
-			continue
-		}
-		// A rule between the instructions and the footer, halfway between the
-		// last instruction's descenders and the footer's capitals.
-		last, f := n.text[len(n.text)-1], *n.footer
-		y := (last.at.y + 0.25*last.size + f.at.y - 0.8*f.size) / 2
-		left, right := boxSpan(n.box)
-		fmt.Fprintf(&b, `<line x1="%.2f" y1="%.2f" x2="%.2f" y2="%.2f" stroke="%s" stroke-width="%g"/>`+"\n", left, y, right, y, stroke, width/2)
-		if jump, ok := jumped[n.id]; ok {
-			writeText(&b, f, footerText(jump))
 		}
 	}
 	for _, e := range l.edges {
@@ -288,9 +269,34 @@ func (l *graphLayout) render(path []Edge) []byte {
 			writeEdge(&b, e, inkColor, 2.2, false)
 		}
 	}
+	for _, e := range l.edges {
+		if taken[e.branch] {
+			l.writeTag(&b, nodes[e.from], e, jumpTag(jumped[e.from]))
+		}
+	}
 
 	b.WriteString("</g>\n</svg>\n")
 	return b.Bytes()
+}
+
+// writeTag puts a jump's tag just under the block, on the side of the arrow it
+// leaves by that the arrow is not heading to, so the two do not cross. It is
+// haloed in white because a longer edge may pass behind it.
+func (l *graphLayout) writeTag(b *bytes.Buffer, n layoutNode, e layoutEdge, s string) {
+	if len(n.box) == 0 || len(e.curve) == 0 {
+		return
+	}
+	_, bottom := boxRange(n.box, func(p point) float64 { return p.y })
+	start, end := e.curve[0], e.curve[len(e.curve)-1]
+	width := float64(len(s)) * tagSize * tagCharWidth
+	const gap = 5.0
+	x := start.x + gap // left edge of the text
+	if end.x > start.x {
+		x = start.x - gap - width
+	}
+	x = max(graphPad/2, min(x, l.width-graphPad/2-width))
+	fmt.Fprintf(b, `<text x="%.2f" y="%.2f" font-size="%g" stroke="#ffffff" stroke-width="3" stroke-linejoin="round" paint-order="stroke" xml:space="preserve">%s</text>`+"\n",
+		x, bottom+tagSize+2, tagSize, html.EscapeString(s))
 }
 
 // writeEdge draws an edge and its arrowhead.
@@ -319,15 +325,13 @@ func writeText(b *bytes.Buffer, t textLine, s string) {
 		t.at.x, t.at.y, t.anchor, t.size, html.EscapeString(s))
 }
 
-func boxSpan(ps []point) (left, right float64) {
-	if len(ps) == 0 {
-		return 0, 0
-	}
-	left, right = ps[0].x, ps[0].x
+// boxRange is the smallest and largest of one coordinate of a box's corners.
+func boxRange(ps []point, coord func(point) float64) (lo, hi float64) {
+	lo, hi = coord(ps[0]), coord(ps[0])
 	for _, p := range ps[1:] {
-		left, right = min(left, p.x), max(right, p.x)
+		lo, hi = min(lo, coord(p)), max(hi, coord(p))
 	}
-	return left, right
+	return lo, hi
 }
 
 func svgPoints(ps []point) string {

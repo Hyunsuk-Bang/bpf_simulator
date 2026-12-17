@@ -80,8 +80,8 @@ func TestEveryPacketGetsTheSameGeometry(t *testing.T) {
 			t.Errorf("%s: geometry differs from an unmarked graph", name)
 		}
 		for _, e := range path {
-			if !strings.Contains(string(svg), footerText(e)) {
-				t.Errorf("%s: footer %q missing", name, footerText(e))
+			if !strings.Contains(string(svg), jumpTag(e)) {
+				t.Errorf("%s: tag %q missing", name, jumpTag(e))
 			}
 		}
 	}
